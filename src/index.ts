@@ -3,15 +3,17 @@
 // By default it searches the conversation: user messages and assistant replies, without thinking or tool output.
 
 import {
+	copyToClipboard,
 	type ExtensionAPI,
 	type ExtensionContext,
 	getAgentDir,
 	type KeybindingsManager,
 	type Theme,
 } from "@earendil-works/pi-coding-agent";
-import { isKeyRelease, type Keybinding, type TUI, TuiAltScreen } from "@earendil-works/pi-tui";
+import { isKeyRelease, type Keybinding, type KeyId, matchesKey, type TUI, TuiAltScreen } from "@earendil-works/pi-tui";
+import { extractUnitText } from "./copy.ts";
 import { type HighlightTarget, TranscriptHighlight } from "./highlight.ts";
-import { OPEN_KEYBINDING, readOpenKeys } from "./keybinding.ts";
+import { COPY_KEYBINDING, OPEN_KEYBINDING, readCopyKeys, readOpenKeys } from "./keybinding.ts";
 import { type OccurSelection, type OccurState, OccurView } from "./occur-view.ts";
 import {
 	blockLabel,
@@ -42,6 +44,11 @@ export default function occur(pi: ExtensionAPI): void {
 		lingering = undefined;
 	};
 
+	// Read at load, as pi reads its own bindings; `/reload` picks up an edited keybindings.json.
+	const agentDir = getAgentDir();
+	const open = readOpenKeys(agentDir);
+	const copy = readCopyKeys(agentDir);
+
 	const run = async (query: string | undefined, ctx: ExtensionContext): Promise<void> => {
 		if (ctx.mode !== "tui") {
 			ctx.ui.notify("occur needs interactive mode", "error");
@@ -60,6 +67,26 @@ export default function occur(pi: ExtensionAPI): void {
 		let source: TranscriptSource | undefined;
 		let highlight: TranscriptHighlight | undefined;
 		let origin: { top: number; following: boolean } | undefined;
+
+		const copyUnit = (picked: OccurSelection): void => {
+			if (!source || !tuiRef) return;
+			const width = contentWidth(tuiRef);
+			const current =
+				locateUnit(readTranscript(source, width), picked.unit.block.component, picked.unit.index, picked.scope) ??
+				picked.unit;
+			const text = extractUnitText(current, width);
+			const label = blockLabel(current.block);
+			void copyToClipboard(text).then(
+				() => {
+					if (screen) screen.flash(`occur: copied ${label}`);
+					else ctx.ui.notify(`occur: copied ${label}`, "info");
+				},
+				(error: unknown) => {
+					const message = error instanceof Error ? error.message : String(error);
+					ctx.ui.notify(`occur: ${message}`, "error");
+				},
+			);
+		};
 
 		const selection = await ctx.ui.custom<OccurSelection | undefined>(
 			(tui, theme, keybindings, done) => {
@@ -84,6 +111,8 @@ export default function occur(pi: ExtensionAPI): void {
 					contentWidth: () => contentWidth(tui),
 					initial: { ...last, query: query ?? last.query },
 					maxRows: () => overlayRows(tui),
+					copyKeys: copy.keys,
+					onCopy: copyUnit,
 					onPreview: (picked) => {
 						mark.set(picked && toTarget(picked));
 						if (!picked || !screen || !source) return;
@@ -111,7 +140,10 @@ export default function occur(pi: ExtensionAPI): void {
 		}
 
 		highlight.set(toTarget(selection));
-		lingering = { highlight, stopListening: clearOnNextKey(tuiRef, keys, clearLingering) };
+		lingering = {
+			highlight,
+			stopListening: watchLingering(tuiRef, keys, copy.keys, () => copyUnit(selection), clearLingering),
+		};
 		const label = blockLabel(selection.unit.block);
 		if (!screen) {
 			ctx.ui.notify(`occur: ${label}; jumping needs tuiMode "fullscreen"`, "info");
@@ -130,18 +162,22 @@ export default function occur(pi: ExtensionAPI): void {
 		handler: async (args, ctx) => run(args.trim() || undefined, ctx),
 	});
 
-	// Read at load, as pi reads its own bindings; `/reload` picks up an edited keybindings.json.
-	const open = readOpenKeys(getAgentDir());
 	for (const key of open.keys) {
 		pi.registerShortcut(key, {
 			description: "Occur: search the transcript",
 			handler: async (ctx) => run(undefined, ctx),
 		});
 	}
-	if (open.kind === "invalid") {
+	if (open.kind === "invalid" || copy.kind === "invalid") {
 		// Notifications need a UI, which does not exist while extensions load.
 		pi.on("session_start", async (_event, ctx) => {
-			if (ctx.hasUI) ctx.ui.notify(`occur: ${open.reason}; using ${open.keys.join(", ")} (${OPEN_KEYBINDING})`, "warning");
+			if (!ctx.hasUI) return;
+			if (open.kind === "invalid") {
+				ctx.ui.notify(`occur: ${open.reason}; using ${open.keys.join(", ")} (${OPEN_KEYBINDING})`, "warning");
+			}
+			if (copy.kind === "invalid" && !(open.kind === "invalid" && open.reason === copy.reason)) {
+				ctx.ui.notify(`occur: ${copy.reason}; using ${copy.keys.join(", ")} (${COPY_KEYBINDING})`, "warning");
+			}
 		});
 	}
 
@@ -177,11 +213,24 @@ const SCROLL_KEYS: Keybinding[] = [
 	"tui.altScreen.bottom",
 ];
 
-/** Calls clear on the next key that is not scrolling, letting the key through; returns a function that stops listening. */
-function clearOnNextKey(tui: TUI, keybindings: KeybindingsManager, clear: () => void): () => void {
+/**
+ * Keeps the lingering mark while scrolling or copying (consuming the copy key), and clears it on any other key,
+ * letting that key through. Returns a function that stops listening.
+ */
+function watchLingering(
+	tui: TUI,
+	keybindings: KeybindingsManager,
+	copyKeys: readonly KeyId[],
+	onCopy: () => void,
+	clear: () => void,
+): () => void {
 	return tui.addInputListener((data) => {
 		if (SGR_MOUSE.test(data) || isKeyRelease(data)) return undefined;
 		if (SCROLL_KEYS.some((key) => keybindings.matches(data, key))) return undefined;
+		if (copyKeys.some((key) => matchesKey(data, key))) {
+			onCopy();
+			return { consume: true };
+		}
 		clear();
 		return undefined;
 	});

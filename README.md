@@ -1,6 +1,6 @@
 <h1 align="center">pi-occur 🔍</h1>
 
-Emacs `occur` for the [pi](https://pi.dev) transcript. Type a query and get a list of matching paragraphs labelled by message number and kind. Move through the list to preview, press enter to jump to the selected paragraph.
+Emacs `occur` for the [pi](https://pi.dev) transcript. Type a query and get a list of matching paragraphs labelled by message number and kind. Move through the list to preview, press enter to jump to the selected paragraph, or press `alt+w` to copy its raw Markdown source (both in the list and while marked after jumping).
 
 ![pi-occur listing matches for a query, with the selected paragraph marked in the transcript](https://ndyag.github.io/pi-occur/screenshot.png)
 
@@ -13,7 +13,7 @@ Occur: iterm
 ▶ #29 assistant  …iTerm's Cmd+F scrolls you past the top of pi's TUI…
   #305 assistant …so iterm search can't jump to a message in pi.
 
-── ctrl+o (scope: conversation) · esc (back) ─────────────────────────
+── ctrl+o (scope: conversation) · alt+w (copy) · esc (back) ──────────
 ```
 
 ## Install
@@ -33,20 +33,22 @@ pi install ./pi-occur
 | Open | `/occur [query]` or `alt+o`, the `occur.open` keybinding (reopens with the last query) |
 | Move, preview | `up` / `down`, `pageUp` / `pageDown` |
 | Jump | `enter` |
+| Copy selected paragraph (raw Markdown) | `alt+w`, the `occur.copy` keybinding (in the list or after jumping while marked) |
 | Conversation or all messages | `ctrl+o` (pi's `app.tools.expand` binding) |
 | Close, restore scroll position | `esc` (pi's `tui.select.cancel` binding) |
 
 ### Change the key
 
-Bind `occur.open` in pi's [`keybindings.json`](https://pi.dev/docs/keybindings) (`~/.pi/agent/keybindings.json`), like pi's own actions, then run `/reload`:
+Bind `occur.open` and `occur.copy` in pi's [`keybindings.json`](https://pi.dev/docs/keybindings) (`~/.pi/agent/keybindings.json`), like pi's own actions, then run `/reload`:
 
 ```json
 {
-  "occur.open": "ctrl+alt+o"
+  "occur.open": "ctrl+alt+o",
+  "occur.copy": "alt+w"
 }
 ```
 
-A list binds several keys, and `[]` binds none, leaving `/occur`. Without the entry the key is `alt+o`. A value pi cannot read as a key, such as `"alt+m o"` (key sequences are not supported), keeps `alt+o` and shows a warning at startup. `/hotkeys` lists the active key.
+A list binds several keys, and `[]` binds none, leaving `/occur`. Without the entries the keys are `alt+o` and `alt+w`. A value pi cannot read as a key, such as `"alt+m o"` (key sequences are not supported), keeps the default and shows a warning at startup. `/hotkeys` lists the active open key.
 
 ### Window
 

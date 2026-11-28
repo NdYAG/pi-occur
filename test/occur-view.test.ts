@@ -75,4 +75,29 @@ describe("OccurView", () => {
 		v.handleInput("\r");
 		expect.equal(finalQuery, "foob");
 	});
+
+	it("copies the selected match on copyKeys without closing or changing the query", () => {
+		let copied = "";
+		let closed = false;
+		const v = view([" alpha first", " alpha second"], {
+			initial: { query: "alpha", scope: "all" },
+			copyKeys: ["alt+w"],
+			onCopy: (picked) => {
+				copied = picked.unit.text;
+			},
+			done: () => {
+				closed = true;
+			},
+		});
+		expect.match(v.render(60).at(-1)!, /alt\+w \(copy\)/);
+		v.handleInput("\x1bw");
+		expect.equal(copied, "alpha second");
+		expect.equal(closed, false);
+		expect.match(v.render(60)[1]!, /Occur: alpha/);
+	});
+
+	it("omits the copy hint when copyKeys is empty", () => {
+		const v = view([" alpha"], { copyKeys: [] });
+		expect.doesNotMatch(v.render(60).at(-1)!, /\(copy\)/);
+	});
 });

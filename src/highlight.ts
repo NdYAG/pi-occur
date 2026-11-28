@@ -53,7 +53,7 @@ export class TranscriptHighlight {
 		const own = Object.getOwnPropertyDescriptor(component, "render");
 		const original = component.render;
 		// Components return their cached array while unchanged, so the decoration is reused for the same array.
-		let last: { input: string[]; output: string[] } | undefined;
+		let last: { input: readonly string[]; output: string[] } | undefined;
 		component.render = (width: number) => {
 			const input = original.call(component, width);
 			if (last?.input !== input) {
@@ -76,7 +76,7 @@ export class TranscriptHighlight {
 
 /** Returns new lines with the target unit marked; the component's cached array is never modified. */
 export function decorate(
-	lines: string[],
+	lines: readonly string[],
 	thinking: Array<[number, number]>,
 	target: HighlightTarget,
 	style: HighlightStyle,
@@ -85,7 +85,7 @@ export function decorate(
 	// Re-split on every render, the same way the list did: streaming output or a resize moves the unit.
 	const searchable = searchableLines(target.kind, plain, thinking, target.scope);
 	const piece = splitLines(searchable)[target.index];
-	if (!piece) return lines;
+	if (!piece) return lines.slice();
 
 	const ranges = findRanges(piece.text, target.query);
 	const out = lines.slice();

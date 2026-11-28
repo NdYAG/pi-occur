@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { isKeyId, readOpenKeys } from "../src/keybinding.ts";
+import { isKeyId, readCopyKeys, readOpenKeys } from "../src/keybinding.ts";
 
 describe("readOpenKeys", () => {
 	let dir = "";
@@ -39,6 +39,29 @@ describe("readOpenKeys", () => {
 		expect.deepEqual(readOpenKeys(dir), { kind: "invalid", keys: ["alt+o"], reason: '"alt+m o" is not a key' });
 		write("{ not json");
 		expect.equal(readOpenKeys(dir).kind, "invalid");
+	});
+});
+
+describe("readCopyKeys", () => {
+	let dir = "";
+	const write = (text: string) => writeFileSync(join(dir, "keybindings.json"), text);
+
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "pi-occur-"));
+	});
+
+	afterEach(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	it("defaults to alt+w and reads configured or disabled occur.copy keys", () => {
+		expect.deepEqual(readCopyKeys(dir), { kind: "default", keys: ["alt+w"] });
+		write(JSON.stringify({ "occur.copy": "ctrl+y" }));
+		expect.deepEqual(readCopyKeys(dir), { kind: "configured", keys: ["ctrl+y"] });
+		write(JSON.stringify({ "occur.copy": [] }));
+		expect.deepEqual(readCopyKeys(dir), { kind: "configured", keys: [] });
+		write(JSON.stringify({ "occur.copy": "bad key" }));
+		expect.deepEqual(readCopyKeys(dir), { kind: "invalid", keys: ["alt+w"], reason: '"bad key" is not a key' });
 	});
 });
 

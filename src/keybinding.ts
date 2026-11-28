@@ -7,44 +7,60 @@ import { Key, type KeyId } from "@earendil-works/pi-tui";
 /** The id users bind in keybindings.json, as pi's own actions are named. */
 export const OPEN_KEYBINDING = "occur.open";
 
+/** The id users bind in keybindings.json for copying the selected paragraph. */
+export const COPY_KEYBINDING = "occur.copy";
+
 /** The key when keybindings.json does not mention occur.open. */
 export const DEFAULT_OPEN_KEYS: KeyId[] = ["alt+o"];
 
-/** The keys that open occur, and why they are what they are. */
+/** The key when keybindings.json does not mention occur.copy. */
+export const DEFAULT_COPY_KEYS: KeyId[] = ["alt+w"];
+
+/** Resolved keys for an occur action, and why they are what they are. */
 export type OpenKeys =
 	| { kind: "default"; keys: KeyId[] }
 	| { kind: "configured"; keys: KeyId[] }
 	| { kind: "invalid"; keys: KeyId[]; reason: string };
 
+/** Keys bound to occur.open in `<agentDir>/keybindings.json`. */
+export function readOpenKeys(agentDir: string): OpenKeys {
+	return readKeybinding(agentDir, OPEN_KEYBINDING, DEFAULT_OPEN_KEYS);
+}
+
+/** Keys bound to occur.copy in `<agentDir>/keybindings.json`. */
+export function readCopyKeys(agentDir: string): OpenKeys {
+	return readKeybinding(agentDir, COPY_KEYBINDING, DEFAULT_COPY_KEYS);
+}
+
 /**
- * Keys bound to occur.open in `<agentDir>/keybindings.json`. pi gives extensions no keybindings reader at load
+ * Keys bound to `id` in `<agentDir>/keybindings.json`. pi gives extensions no keybindings reader at load
  * time, so this parses the file the way pi does: one key, or a list of keys; `[]` binds none. The file is user
  * input, the trust boundary here: a missing file or id means the default, a malformed one is reported.
  */
-export function readOpenKeys(agentDir: string): OpenKeys {
+function readKeybinding(agentDir: string, id: string, defaults: KeyId[]): OpenKeys {
 	let text: string;
 	try {
 		text = readFileSync(join(agentDir, "keybindings.json"), "utf8");
 	} catch {
-		return { kind: "default", keys: DEFAULT_OPEN_KEYS };
+		return { kind: "default", keys: defaults };
 	}
 	let config: unknown;
 	try {
 		config = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 	} catch {
-		return { kind: "invalid", keys: DEFAULT_OPEN_KEYS, reason: "keybindings.json is not valid JSON" };
+		return { kind: "invalid", keys: defaults, reason: "keybindings.json is not valid JSON" };
 	}
-	if (typeof config !== "object" || config === null || !(OPEN_KEYBINDING in config)) {
-		return { kind: "default", keys: DEFAULT_OPEN_KEYS };
+	if (typeof config !== "object" || config === null || !(id in config)) {
+		return { kind: "default", keys: defaults };
 	}
-	const value: unknown = (config as Record<string, unknown>)[OPEN_KEYBINDING];
+	const value: unknown = (config as Record<string, unknown>)[id];
 	const keys = typeof value === "string" ? [value] : value;
 	if (!Array.isArray(keys) || !keys.every((key): key is string => typeof key === "string")) {
-		const reason = `"${OPEN_KEYBINDING}" must be a key or a list of keys, such as "alt+o" or ["alt+o"]`;
-		return { kind: "invalid", keys: DEFAULT_OPEN_KEYS, reason };
+		const reason = `"${id}" must be a key or a list of keys, such as "${defaults[0]}" or ["${defaults[0]}"]`;
+		return { kind: "invalid", keys: defaults, reason };
 	}
 	const bad = keys.find((key) => !isKeyId(key));
-	if (bad !== undefined) return { kind: "invalid", keys: DEFAULT_OPEN_KEYS, reason: `"${bad}" is not a key` };
+	if (bad !== undefined) return { kind: "invalid", keys: defaults, reason: `"${bad}" is not a key` };
 	return { kind: "configured", keys: keys as KeyId[] };
 }
 

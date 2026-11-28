@@ -5,6 +5,8 @@ import {
 	type Component,
 	type Focusable,
 	Input,
+	type KeyId,
+	matchesKey,
 	type TUI,
 	truncateToWidth,
 	visibleWidth,
@@ -43,6 +45,10 @@ export interface OccurViewOptions {
 	maxRows: () => number;
 	/** Called when the selected match changes; undefined when nothing matches. */
 	onPreview: (selection: OccurSelection | undefined) => void;
+	/** Keys that copy the currently selected match without closing the overlay. */
+	copyKeys?: readonly KeyId[];
+	/** Called when the user presses a copy key on a selected match. */
+	onCopy?: (selection: OccurSelection) => void;
 	/** Called once, with the final state so the next occur can start from it. */
 	done: (selection: OccurSelection | undefined, state: OccurState) => void;
 }
@@ -102,6 +108,11 @@ export class OccurView implements Component, Focusable {
 			this.refilter("keep");
 			return;
 		}
+		if (this.options.onCopy && this.options.copyKeys?.some((key) => matchesKey(data, key))) {
+			const picked = this.selection();
+			if (picked) this.options.onCopy(picked);
+			return;
+		}
 		const before = this.input.getValue();
 		this.input.handleInput(data);
 		if (this.input.getValue() !== before) this.refilter("latest");
@@ -123,11 +134,13 @@ export class OccurView implements Component, Focusable {
 		}
 
 		const scopeKey = kb.getKeys("app.tools.expand")[0];
+		const copyKey = this.options.copyKeys?.[0];
 		// The Input closes on tui.select.cancel, so the hint names its first key; pi's default spells "escape".
 		const cancelKey = kb.getKeys("tui.select.cancel")[0];
 		// "key (name: value)" names what the key controls, since the scope shows nowhere else.
 		const hints: string[] = [];
 		if (scopeKey) hints.push(`${scopeKey} (scope: ${SCOPE_LABEL[this.scope]})`);
+		if (copyKey) hints.push(`${copyKey} (copy)`);
 		if (cancelKey) hints.push(`${cancelKey === "escape" ? "esc" : cancelKey} (back)`);
 		lines.push(rule(theme.fg("dim", hints.join(" · "))));
 		return lines;
