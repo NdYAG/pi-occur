@@ -1,6 +1,6 @@
 {
 	"name": "pi-occur",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"description": "Emacs occur for the pi transcript: list matching paragraphs, jump to one",
 	"keywords": [
 		"pi-package",
